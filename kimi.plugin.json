@@ -1,0 +1,57 @@
+{
+  "name": "agent-tabs",
+  "version": "0.1.0",
+  "description": "Persistent Neovim tabs for Kimi Code sessions",
+  "skills": "./skills/",
+  "sessionStart": {
+    "skill": "agent-tabs"
+  },
+  "mcpServers": {
+    "agent-tabs": {
+      "command": "node",
+      "args": ["./sidecar/dist/mcp.js"]
+    }
+  },
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "TurnStarted",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "PreCompact",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "PostCompact",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "Stop",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "StopFailure",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "Interrupt",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    },
+    {
+      "event": "SessionEnd",
+      "command": "node ./sidecar/src/hook.js",
+      "timeout": 5
+    }
+  ]
+}
