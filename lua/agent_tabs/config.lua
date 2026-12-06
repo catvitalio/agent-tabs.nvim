@@ -2,7 +2,9 @@ local M = {}
 
 local defaults = {
   default_agent = 'kimi',
+  agent_picker = { 'kimi', 'codex' },
   agents = {
+    codex = { command = { 'codex' } },
     kimi = {
       command = { 'kimi' },
       resume_args = function(session_id)

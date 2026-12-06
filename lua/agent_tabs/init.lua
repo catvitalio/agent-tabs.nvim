@@ -70,6 +70,30 @@ function M.toggle()
   end
 end
 
+function M.pick_agent(opts)
+  ensure_setup()
+  local choices = require('agent_tabs.config').values.agent_picker
+  local cwd = require('agent_tabs.project').root(opts and opts.cwd)
+  local function open_agent(agent)
+    if agent then
+      local ok, err = pcall(M.new_session, { cwd = cwd, agent = agent })
+      if not ok then
+        vim.notify(tostring(err), vim.log.levels.ERROR)
+      end
+    end
+  end
+
+  if #choices == 1 then
+    open_agent(choices[1])
+    return
+  end
+
+  vim.ui.select(choices, {
+    prompt = 'Open agent',
+    snacks = { sort = { fields = { 'idx' } } },
+  }, open_agent)
+end
+
 function M.new_session(opts)
   ensure_setup()
   opts = opts or {}
@@ -84,7 +108,10 @@ function M.open_session(opts)
   local sessions = require('agent_tabs.sessions')
   if opts.session_id then
     for _, tab in ipairs(sessions.list(opts.cwd)) do
-      if tab.session_id == opts.session_id then
+      if
+        tab.agent == (opts.agent or require('agent_tabs.config').values.default_agent)
+        and tab.session_id == opts.session_id
+      then
         sessions.select(tab.index, opts.cwd)
         require('agent_tabs.ui').show(opts.cwd)
         return tab

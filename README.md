@@ -1,12 +1,12 @@
 # agent-tabs.nvim
 
-Persistent Kimi Code sessions in Neovim tabs.
+Persistent Kimi Code and Codex sessions in Neovim tabs.
 
-agent-tabs.nvim runs each Kimi Code session in its own terminal buffer and presents the sessions as tabs in a floating window. Sessions, tab order, the active tab, and recently closed tabs are restored per project.
+agent-tabs.nvim runs each agent session in its own terminal buffer and presents the sessions as tabs in a floating window. Sessions, tab order, the active tab, and recently closed tabs are restored per project.
 
 ## Features
 
-- Persistent, project-local agent tabs backed by real Kimi Code sessions.
+- Persistent, project-local agent tabs backed by native agent sessions.
 - Automatic background restore when Neovim starts, without opening the floating window.
 - Built-in `winbar` tabs with mouse selection and drag-and-drop reordering.
 - Activity indicators for running agents, context compaction, and unread completed sessions.
@@ -17,7 +17,8 @@ agent-tabs.nvim runs each Kimi Code session in its own terminal buffer and prese
 ## Requirements
 
 - Neovim 0.12 or later, with terminal support.
-- A recent [Kimi Code CLI](https://www.kimi.com/code/docs/en/) with MCP and plugin hooks.
+- [Kimi Code CLI](https://www.kimi.com/code/docs/en/) with MCP and plugin hooks for Kimi tabs.
+- Codex CLI 0.174.0 or a compatible version with App Server and Unix-socket remote TUI support for Codex tabs.
 - Node.js 20 or later.
 - Git.
 
@@ -27,11 +28,11 @@ Optional integrations:
 - [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim) for the statusline component.
 - [barbar.nvim](https://github.com/romgrk/barbar.nvim) for the default tab highlight palette. It is not a functional dependency; equivalent `Buffer*` highlight groups can be defined by your theme instead.
 
-The repository includes the bundled `sidecar/dist/mcp.js`, so a normal installation does not require `npm install` or a build step. Node.js is still required at runtime for the Kimi MCP server and hooks.
+The repository includes the bundles in `sidecar/dist/`, so a normal installation does not require `npm install` or a build step. Node.js is required at runtime for the MCP server, Kimi hooks, and Codex bridge.
 
 ## Installation
 
-Install both the Neovim plugin and the Kimi companion plugin.
+Install the Neovim plugin. If you use Kimi, also install its companion plugin. Codex tabs start a local App Server and register the agent-tabs MCP server for that process.
 
 ### 1. Neovim plugin
 
@@ -99,7 +100,8 @@ These keymaps are active inside the agents window:
 | Key | Action |
 | --- | --- |
 | `Alt+Space` | Show or hide the agents window |
-| `Alt+t` or `Alt+Tab` | Create a new agent |
+| `Alt+t` | Choose an agent for a new tab |
+| `Alt+Tab` | Create an agent directly |
 | `Alt+w` | Close the current agent tab without closing the agents window |
 | `Alt+Shift+w` | Reopen the most recently closed agent |
 | `Alt+]` / `Alt+[` | Select the next / previous agent |
@@ -131,9 +133,9 @@ Each project has an independent workspace stored at:
 stdpath("state")/agent-tabs/projects/<project-hash>.json
 ```
 
-The manifest contains the tab order, active tab, closed-tab stack, Kimi session IDs, titles, and ownership information. Conversation history remains in Kimi Code's own session storage.
+The manifest contains the tab order, active tab, closed-tab stack, agent types, session IDs, titles, and ownership information. Conversation history remains in each agent's own session storage. Codex may defer persisting an empty conversation. When that conversation has no saved history, its tab can restore with a fresh empty session.
 
-Closing an agent tab does not delete the underlying Kimi session. Reopening the tab resumes it. A session owned by another running Neovim process is not taken over automatically.
+Closing an agent tab does not delete the underlying agent session. Reopening the tab resumes it. A session owned by another running Neovim process is not taken over automatically.
 
 Automatic restore is disabled in headless Neovim so scripts and tests do not unexpectedly launch agents. Set `auto_restore = false` to disable it in interactive sessions as well.
 
@@ -144,6 +146,8 @@ The following example shows the main options with their default values:
 ```lua
 require('agent_tabs').setup({
   auto_restore = true,
+  default_agent = 'kimi',
+  agent_picker = { 'kimi', 'codex' },
   float = {
     width = 0.9,
     height = 0.85,
@@ -164,6 +168,8 @@ require('agent_tabs').setup({
   },
 })
 ```
+
+`agent_picker` controls which agents appear in the Alt+t dialog and in what order. With one configured agent, Alt+t opens its tab immediately.
 
 See [`lua/agent_tabs/config.lua`](lua/agent_tabs/config.lua) for keymap customization, custom project roots, storage paths, and agent command definitions.
 
@@ -229,6 +235,6 @@ stylua --check lua plugin
 selene lua plugin
 ```
 
-`sidecar/package-lock.json` is committed for reproducible development builds. `sidecar/dist/mcp.js` is also committed so users can install directly from GitHub without building; include the rebuilt bundle when committing sidecar changes.
+`sidecar/package-lock.json` is committed for reproducible development builds. The bundles in `sidecar/dist/` are also committed so users can install directly from GitHub without building; include the rebuilt bundle when committing sidecar changes.
 
 Local dependencies, caches, operating-system metadata, and logs are excluded through `.gitignore`.

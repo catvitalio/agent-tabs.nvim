@@ -16,7 +16,7 @@ export async function callNvim(payload) {
     socket,
     '--remote-expr',
     expression,
-  ]);
+  ], { timeout: 10000 });
   const lines = stdout.trim().split('\n');
   const response = JSON.parse(lines.at(-1));
   if (!response.ok) {

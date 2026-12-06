@@ -1,6 +1,9 @@
 local config = require('agent_tabs.config')
 
 local M = {}
+local plugin_root = vim.fs.dirname(
+  vim.fs.dirname(vim.fs.dirname(vim.fs.abspath(debug.getinfo(1, 'S').source:sub(2))))
+)
 
 local function delete_buffer(buf)
   if not buf or not vim.api.nvim_buf_is_valid(buf) then
@@ -24,6 +27,16 @@ local function command_for(tab)
   if type(command) == 'string' then
     command = { command }
   end
+  if tab.agent == 'codex' then
+    local args = {
+      'node',
+      vim.fs.joinpath(plugin_root, 'sidecar/dist/codex.js'),
+      tab.session_id or '',
+      tab.initial_prompt or '',
+      tostring(tab.durable ~= false),
+    }
+    return vim.list_extend(args, command)
+  end
   if tab.session_id then
     if not agent.resume_args then
       error(('Agent %s cannot resume sessions'):format(tab.agent))
@@ -45,7 +58,7 @@ local function mappings(tab)
     require('agent_tabs').toggle()
   end, 'Toggle agents')
   map(tab, keys.new, function()
-    require('agent_tabs').new_session({ cwd = tab.cwd, agent = tab.agent })
+    require('agent_tabs').pick_agent({ cwd = tab.cwd })
   end, 'New agent session')
   map(tab, '<A-Tab>', function()
     require('agent_tabs').new_session({ cwd = tab.cwd, agent = tab.agent })
@@ -62,6 +75,13 @@ local function mappings(tab)
   map(tab, keys.previous, function()
     require('agent_tabs').previous()
   end, 'Previous agent')
+
+  if tab.agent == 'codex' and vim.fn.has('mac') == 1 then
+    vim.keymap.set('t', '<D-c>', function()
+      M.send(tab, '\27[2;5~')
+    end, { buffer = tab.buf, desc = 'Copy Codex selection' })
+    vim.keymap.set('x', '<D-c>', '"+y', { buffer = tab.buf, desc = 'Copy selection' })
+  end
 
   if keys.select then
     for index = 1, 9 do
@@ -108,6 +128,7 @@ function M.start(tab)
   end
 
   local command = command_for(tab)
+  tab.launch_id = tostring(vim.uv.hrtime())
   local job
   vim.api.nvim_buf_call(buf, function()
     job = vim.fn.jobstart(command, {
@@ -115,12 +136,17 @@ function M.start(tab)
       cwd = tab.cwd,
       env = {
         NVIM = server,
+        NVIM_EXECUTABLE = vim.v.progpath,
+        AGENT_TABS_AGENT = tab.agent,
+        AGENT_TABS_LAUNCH_ID = tab.launch_id,
         AGENT_TABS_TAB_ID = tab.id,
         AGENT_TABS_PROJECT_ROOT = tab.cwd,
       },
-      on_exit = function(_, code)
+      on_exit = function(id, code)
         vim.schedule(function()
-          require('agent_tabs.sessions').exited(tab, code)
+          if tab.job == id then
+            require('agent_tabs.sessions').exited(tab, code)
+          end
         end)
       end,
     })
@@ -136,7 +162,9 @@ function M.start(tab)
   tab.status = 'idle'
   mappings(tab)
 
-  if tab.initial_prompt then
+  if tab.agent == 'codex' then
+    tab.initial_prompt = nil
+  elseif tab.initial_prompt then
     local prompt = tab.initial_prompt
     tab.initial_prompt = nil
     vim.defer_fn(function()

@@ -2,12 +2,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { forkKimiSession } from './acp.js';
+import { codexRequest } from './codex-rpc.js';
 import { callNvim } from './nvim.js';
+
+const agent = process.env.AGENT_TABS_AGENT || 'kimi';
 
 const server = new McpServer({
   name: 'agent-tabs',
   version: '0.1.0',
-});
+}, { instructions: 'Use these tools to create, fork, list, or select separate Neovim agent tabs. Only pass an initial prompt when requested by the user.' });
 
 function cwd() {
   return process.env.AGENT_TABS_PROJECT_ROOT || process.cwd();
@@ -36,7 +39,7 @@ server.registerTool(
   'new_session',
   {
     title: 'New agent tab',
-    description: 'Create a fresh Kimi Code session in a new Neovim agent tab.',
+    description: 'Create a fresh agent session in a new Neovim agent tab.',
     inputSchema: {
       cwd: z.string().optional(),
       initial_prompt: z.string().optional(),
@@ -46,7 +49,7 @@ server.registerTool(
     handle(() =>
       callNvim({
         action: 'new_session',
-        agent: 'kimi',
+        agent,
         cwd: input.cwd || cwd(),
         initial_prompt: input.initial_prompt,
       }),
@@ -58,7 +61,7 @@ server.registerTool(
   {
     title: 'Fork agent session',
     description:
-      'Fork a Kimi Code session with its full context and open the fork in a new Neovim agent tab.',
+      'Fork an agent session with its full context and open the fork in a new Neovim agent tab.',
     inputSchema: {
       session_id: z.string().optional(),
       cwd: z.string().optional(),
@@ -68,7 +71,7 @@ server.registerTool(
     handle(async () => {
       const root = input.cwd || cwd();
       let sourceId = input.session_id;
-      let sourceTitle = 'Kimi';
+      let sourceTitle = agent;
       if (!sourceId) {
         const listed = await callNvim({ action: 'list_sessions', cwd: root });
         const source = listed.tabs.find((tab) => tab.id === process.env.AGENT_TABS_TAB_ID);
@@ -78,12 +81,16 @@ server.registerTool(
         sourceId = source.session_id;
         sourceTitle = source.title;
       }
-      const forked = await forkKimiSession(sourceId, root);
+      const sessionId = agent === 'codex'
+        ? (await codexRequest(process.env.AGENT_TABS_CODEX_SOCKET, 'thread/fork', {
+          threadId: sourceId, cwd: root, excludeTurns: true,
+        })).thread.id
+        : (await forkKimiSession(sourceId, root)).sessionId;
       return await callNvim({
         action: 'open_session',
-        agent: 'kimi',
+        agent,
         cwd: root,
-        session_id: forked.sessionId,
+        session_id: sessionId,
         title: `${sourceTitle} (fork)`,
       });
     }),

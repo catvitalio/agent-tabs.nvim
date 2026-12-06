@@ -9,13 +9,14 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.12.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
   },
   "scripts": {
-    "build": "esbuild src/mcp.js --bundle --platform=node --format=esm --target=node20 --outfile=dist/mcp.js",
-    "check": "node --check src/nvim.js && node --check src/acp.js && node --check src/hook.js && node --check src/mcp.js"
+    "build": "esbuild src/mcp.js src/codex.js --bundle --platform=node --format=esm --target=node20 --outdir=dist --banner:js='import { createRequire } from \"node:module\"; const require = createRequire(import.meta.url);'",
+    "check": "node --check src/nvim.js && node --check src/acp.js && node --check src/hook.js && node --check src/mcp.js && node --check src/codex.js && node --check src/codex-rpc.js"
   }
 }

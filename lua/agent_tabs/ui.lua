@@ -67,7 +67,7 @@ local function empty_buffer()
     end
   end
   map(keys.new, function()
-    require('agent_tabs').new_session({ cwd = M.root })
+    require('agent_tabs').pick_agent({ cwd = M.root })
   end, 'New agent session')
   map('<A-Tab>', function()
     require('agent_tabs').new_session({ cwd = M.root })

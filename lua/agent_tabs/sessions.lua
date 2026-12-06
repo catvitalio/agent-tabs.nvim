@@ -27,6 +27,7 @@ local function view(tab)
     id = tab.id,
     agent = tab.agent,
     session_id = tab.session_id,
+    durable = tab.durable,
     title = tab.title,
     cwd = tab.cwd,
     status = tab.status,
@@ -45,7 +46,7 @@ local function save(workspace)
 
   local active = workspace.tabs[workspace.active]
   for _, tab in ipairs(workspace.tabs) do
-    if tab.session_id then
+    if tab.session_id or tab.agent == 'codex' then
       local data = view(tab)
       data.owner_pid = tab.owner_pid
       data.owner_socket = tab.owner_socket
@@ -92,10 +93,14 @@ function M.workspace(path)
   }
 
   for _, data in ipairs(manifest.tabs) do
-    if type(data) == 'table' and type(data.session_id) == 'string' and data.session_id ~= '' then
+    if
+      type(data) == 'table'
+      and ((type(data.session_id) == 'string' and data.session_id ~= '') or data.agent == 'codex')
+    then
       table.insert(workspace.tabs, {
         id = type(data.id) == 'string' and data.id or new_id(),
-        agent = data.agent or config.values.default_agent,
+        agent = data.agent or 'kimi',
+        durable = data.durable,
         session_id = data.session_id,
         title = data.title or data.agent or config.values.default_agent,
         cwd = data.cwd or root,
@@ -108,9 +113,13 @@ function M.workspace(path)
   end
 
   for _, data in ipairs(manifest.closed_tabs) do
-    if type(data) == 'table' and type(data.session_id) == 'string' and data.session_id ~= '' then
+    if
+      type(data) == 'table'
+      and ((type(data.session_id) == 'string' and data.session_id ~= '') or data.agent == 'codex')
+    then
       table.insert(workspace.closed, {
-        agent = data.agent or config.values.default_agent,
+        agent = data.agent or 'kimi',
+        durable = data.durable,
         session_id = data.session_id,
         title = data.title or data.agent or config.values.default_agent,
         unread_done = data.unread_done == true,
@@ -317,6 +326,7 @@ function M.reopen(path)
     id = new_id(),
     agent = closed.agent,
     session_id = closed.session_id,
+    durable = closed.durable,
     title = closed.title,
     cwd = workspace.root,
     status = 'idle',
@@ -353,12 +363,30 @@ function M.event(payload)
     return { ignored = true, reason = 'unknown_tab' }
   end
 
+  if payload.launch_id and payload.launch_id ~= tab.launch_id then
+    return { ignored = true, reason = 'stale_launch' }
+  end
+
   if type(payload.session_title) == 'string' and payload.session_title ~= '' then
     tab.title = payload.session_title
   end
 
+  if tab.title == tab.agent and type(payload.session_preview) == 'string' then
+    tab.title = vim.fn.strcharpart(vim.trim(payload.session_preview):gsub('%s+', ' '), 0, 60)
+    if tab.title == '' then
+      tab.title = tab.agent
+    end
+  end
+
   local event = payload.hook_event_name
-  if event == 'SessionStart' then
+  if payload.durable ~= nil then
+    tab.durable = payload.durable
+  end
+  if event == 'TitleChanged' or event == 'SessionPersisted' then
+    save(workspace)
+    notify(workspace)
+    return view(tab)
+  elseif event == 'SessionStart' then
     tab.session_id = payload.session_id
     tab.turn_active = false
     tab.compacting = false
