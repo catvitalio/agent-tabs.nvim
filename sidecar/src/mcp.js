@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { forkKimiSession } from './acp.js';
-import { codexRequest } from './codex-rpc.js';
+import { forkCodexSession } from './codex-rpc.js';
 import { callNvim } from './nvim.js';
 
 const agent = process.env.AGENT_TABS_AGENT || 'kimi';
@@ -14,6 +14,20 @@ const server = new McpServer({
 
 function cwd() {
   return process.env.AGENT_TABS_PROJECT_ROOT || process.cwd();
+}
+
+async function forkSession(agent, sourceId, root, codexSocket) {
+  let sessionId;
+  if (agent === 'codex') {
+    if (!codexSocket) throw new Error('The Codex App Server is unavailable');
+    sessionId = await forkCodexSession(codexSocket, sourceId, root);
+  } else if (agent === 'kimi') {
+    sessionId = (await forkKimiSession(sourceId, root)).sessionId;
+  } else {
+    throw new Error(`Forking is unavailable for ${agent}`);
+  }
+  if (!sessionId || sessionId === sourceId) throw new Error('The agent returned no new session ID');
+  return sessionId;
 }
 
 function content(result) {
@@ -81,11 +95,7 @@ server.registerTool(
         sourceId = source.session_id;
         sourceTitle = source.title;
       }
-      const sessionId = agent === 'codex'
-        ? (await codexRequest(process.env.AGENT_TABS_CODEX_SOCKET, 'thread/fork', {
-          threadId: sourceId, cwd: root, excludeTurns: true,
-        })).thread.id
-        : (await forkKimiSession(sourceId, root)).sessionId;
+      const sessionId = await forkSession(agent, sourceId, root, process.env.AGENT_TABS_CODEX_SOCKET);
       return await callNvim({
         action: 'open_session',
         agent,
@@ -116,4 +126,14 @@ server.registerTool(
   async (input) => handle(() => callNvim({ action: 'select_session', tab_id: input.tab_id })),
 );
 
-await server.connect(new StdioServerTransport());
+if (process.argv[2] === '--fork-session') {
+  const [, , , sourceAgent, sourceId, codexSocket] = process.argv;
+  try {
+    console.log(await forkSession(sourceAgent, sourceId, process.cwd(), codexSocket));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+} else {
+  await server.connect(new StdioServerTransport());
+}

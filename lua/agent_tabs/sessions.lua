@@ -345,6 +345,7 @@ function M.exited(tab, code)
   tab.status = 'exited'
   tab.exit_code = code
   tab.job = nil
+  tab.codex_socket = nil
   tab.owner_pid = nil
   tab.owner_socket = nil
   local workspace = M.find(tab.id)
@@ -388,6 +389,7 @@ function M.event(payload)
     return view(tab)
   elseif event == 'SessionStart' then
     tab.session_id = payload.session_id
+    tab.codex_socket = payload.codex_socket
     tab.turn_active = false
     tab.compacting = false
     tab.status = 'idle'

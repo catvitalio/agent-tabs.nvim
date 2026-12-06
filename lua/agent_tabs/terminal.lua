@@ -116,6 +116,7 @@ function M.setup()
 end
 
 function M.start(tab)
+  tab.codex_socket = nil
   delete_buffer(tab.buf)
 
   local buf = vim.api.nvim_create_buf(false, true)
@@ -180,6 +181,23 @@ function M.send(tab, text)
   if tab.job then
     vim.fn.chansend(tab.job, text)
   end
+end
+
+function M.fork(tab, callback)
+  local command = config.agent(tab.agent).command
+  local executable = type(command) == 'table' and command[1] or command
+  vim.system({
+    'node',
+    vim.fs.joinpath(plugin_root, 'sidecar/dist/mcp.js'),
+    '--fork-session',
+    tab.agent,
+    tab.session_id,
+    tab.codex_socket or '',
+  }, {
+    cwd = tab.cwd,
+    text = true,
+    env = { AGENT_TABS_KIMI_COMMAND = vim.env.AGENT_TABS_KIMI_COMMAND or executable },
+  }, vim.schedule_wrap(callback))
 end
 
 function M.stop(tab)

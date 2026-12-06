@@ -62,6 +62,7 @@ function observe(message) {
     event('SessionStart', {
       session_id: activeId, session_title: thread.name || thread.preview,
       durable: method !== 'thread/start',
+      codex_socket: backendSocket,
     });
     return;
   }

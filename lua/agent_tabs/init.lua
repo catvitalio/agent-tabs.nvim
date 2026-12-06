@@ -121,6 +121,51 @@ function M.open_session(opts)
   return M.new_session(opts)
 end
 
+function M.fork()
+  ensure_setup()
+  local sessions = require('agent_tabs.sessions')
+  local _, source = sessions.find(vim.b.agent_tabs_id)
+  if not source then
+    _, source = sessions.current()
+  end
+  if not source or not source.session_id or source.durable == false then
+    vim.notify('There is no saved agent session to fork', vim.log.levels.WARN)
+    return
+  end
+  if source.fork_pending then
+    return
+  end
+
+  local opts = { agent = source.agent, cwd = source.cwd, title = source.title .. ' (fork)' }
+  local function report(err)
+    vim.notify('agent-tabs: ' .. tostring(err), vim.log.levels.ERROR)
+  end
+  source.fork_pending = true
+  local ok, err = pcall(require('agent_tabs.terminal').fork, source, function(result)
+    if result.code ~= 0 then
+      source.fork_pending = nil
+      local message = vim.trim(result.stderr or '')
+      report(message ~= '' and message or 'Could not fork the agent session')
+      return
+    end
+    opts.session_id = vim.trim(result.stdout or '')
+    if opts.session_id == '' then
+      source.fork_pending = nil
+      report('The agent returned no new session ID')
+      return
+    end
+    local opened, open_error = pcall(M.open_session, opts)
+    source.fork_pending = nil
+    if not opened then
+      report(open_error)
+    end
+  end)
+  if not ok then
+    source.fork_pending = nil
+    report(err)
+  end
+end
+
 function M.select(index)
   ensure_setup()
   local tab = require('agent_tabs.sessions').select(index)

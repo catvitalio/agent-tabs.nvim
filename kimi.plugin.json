@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Persistent Neovim tabs for Kimi Code sessions",
   "skills": "./skills/",
+  "commands": "./commands/",
   "sessionStart": {
     "skill": "agent-tabs"
   },

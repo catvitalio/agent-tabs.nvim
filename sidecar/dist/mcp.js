@@ -44564,11 +44564,15 @@ var wrapper_default = import_websocket.default;
 function connectCodex(socket) {
   return new wrapper_default(`ws+unix://${socket}:/`, { handshakeTimeout: 2e3 });
 }
-async function codexRequest(socket, method, params) {
+async function codexRequest(socket, method, params, { releaseFork = false } = {}) {
   const client2 = connectCodex(socket);
+  let fork;
   try {
     return await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error(`Codex ${method} timed out`)), 15e3);
+      const timeout = setTimeout(() => {
+        const detail = fork ? ` waiting for Codex to release fork ${fork.id}` : ` calling ${method}`;
+        reject(new Error(`Timed out${detail}`));
+      }, 15e3);
       client2.once("close", () => {
         clearTimeout(timeout);
         reject(new Error("Codex App Server disconnected"));
@@ -44584,20 +44588,44 @@ async function codexRequest(socket, method, params) {
       })));
       client2.on("message", (raw) => {
         const message = JSON.parse(raw);
-        if (message.id !== 1 && message.id !== 2) return;
+        if (fork && message.method === "thread/closed" && message.params?.threadId === fork.id) {
+          resolve(fork.result);
+          return;
+        }
+        if (message.method || ![1, 2, 3].includes(message.id)) return;
         if (message.error) {
           reject(new Error(message.error.message));
         } else if (message.id === 1) {
           client2.send(JSON.stringify({ method: "initialized" }));
           client2.send(JSON.stringify({ id: 2, method, params }));
-        } else {
+        } else if (message.id === 2 && releaseFork) {
+          const id = message.result?.thread?.id;
+          if (!id || id === params.threadId) {
+            reject(new Error("Codex returned no new thread ID"));
+            return;
+          }
+          fork = { id, result: message.result };
+          client2.send(JSON.stringify({ id: 3, method: "thread/unsubscribe", params: { threadId: id } }));
+        } else if (message.id === 2) {
           resolve(message.result);
+        } else if (fork && message.result?.status === "notLoaded") {
+          resolve(fork.result);
         }
       });
     });
   } finally {
     client2.terminate();
   }
+}
+async function forkCodexSession(socket, sourceId, cwd2) {
+  const result = await codexRequest(socket, "thread/fork", {
+    threadId: sourceId,
+    cwd: cwd2,
+    excludeTurns: true,
+    deferGoalContinuation: true,
+    config: { thread_unload_delay_secs: 0 }
+  }, { releaseFork: true });
+  return result.thread.id;
 }
 
 // src/nvim.js
@@ -44633,6 +44661,19 @@ var server = new McpServer({
 }, { instructions: "Use these tools to create, fork, list, or select separate Neovim agent tabs. Only pass an initial prompt when requested by the user." });
 function cwd() {
   return process.env.AGENT_TABS_PROJECT_ROOT || process.cwd();
+}
+async function forkSession(agent2, sourceId, root, codexSocket) {
+  let sessionId;
+  if (agent2 === "codex") {
+    if (!codexSocket) throw new Error("The Codex App Server is unavailable");
+    sessionId = await forkCodexSession(codexSocket, sourceId, root);
+  } else if (agent2 === "kimi") {
+    sessionId = (await forkKimiSession(sourceId, root)).sessionId;
+  } else {
+    throw new Error(`Forking is unavailable for ${agent2}`);
+  }
+  if (!sessionId || sessionId === sourceId) throw new Error("The agent returned no new session ID");
+  return sessionId;
 }
 function content(result) {
   const structured = result && typeof result === "object" ? result : { result };
@@ -44693,11 +44734,7 @@ server.registerTool(
       sourceId = source.session_id;
       sourceTitle = source.title;
     }
-    const sessionId = agent === "codex" ? (await codexRequest(process.env.AGENT_TABS_CODEX_SOCKET, "thread/fork", {
-      threadId: sourceId,
-      cwd: root,
-      excludeTurns: true
-    })).thread.id : (await forkKimiSession(sourceId, root)).sessionId;
+    const sessionId = await forkSession(agent, sourceId, root, process.env.AGENT_TABS_CODEX_SOCKET);
     return await callNvim({
       action: "open_session",
       agent,
@@ -44725,4 +44762,14 @@ server.registerTool(
   },
   async (input2) => handle(() => callNvim({ action: "select_session", tab_id: input2.tab_id }))
 );
-await server.connect(new StdioServerTransport());
+if (process.argv[2] === "--fork-session") {
+  const [, , , sourceAgent, sourceId, codexSocket] = process.argv;
+  try {
+    console.log(await forkSession(sourceAgent, sourceId, process.cwd(), codexSocket));
+  } catch (error62) {
+    console.error(error62.message);
+    process.exitCode = 1;
+  }
+} else {
+  await server.connect(new StdioServerTransport());
+}

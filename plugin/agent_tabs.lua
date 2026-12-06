@@ -11,6 +11,10 @@ vim.api.nvim_create_user_command('AgentTabsNew', function()
   require('agent_tabs').new_session()
 end, {})
 
+vim.api.nvim_create_user_command('AgentTabsFork', function()
+  require('agent_tabs').fork()
+end, {})
+
 vim.api.nvim_create_user_command('AgentTabsClose', function()
   require('agent_tabs').close()
 end, {})

@@ -79,7 +79,7 @@ For a local checkout:
 /reload
 ```
 
-Kimi copies local installations into its managed plugin directory. After changing `kimi.plugin.json`, `sidecar/src/*`, `sidecar/dist/mcp.js`, or `skills/*`, reinstall the companion plugin and run `/reload` again. Lua-only Neovim changes do not require companion reinstallation.
+Kimi copies local installations into its managed plugin directory. After changing `kimi.plugin.json`, `commands/*`, `sidecar/src/*`, `sidecar/dist/mcp.js`, or `skills/*`, reinstall the companion plugin and run `/reload` again. Lua-only Neovim changes do not require companion reinstallation.
 
 The companion plugin provides:
 
@@ -119,11 +119,14 @@ Mouse support:
 ```vim
 :AgentTabsToggle
 :AgentTabsNew
+:AgentTabsFork
 :AgentTabsClose
 :AgentTabsReopen
 :AgentTabsNext
 :AgentTabsPrevious
 ```
+
+`:AgentTabsFork` copies the current Codex or Kimi conversation into a new agent tab. From terminal mode, press `Ctrl-\` followed by `Ctrl-n` to enter Neovim Normal mode and run the command. In Kimi, `/agent-tabs:fork-tab` also opens the fork through the companion plugin's MCP tool.
 
 ## Persistence
 
