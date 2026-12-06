@@ -343,6 +343,8 @@ end
 
 function M.exited(tab, code)
   tab.status = 'exited'
+  tab.dialogs = nil
+  tab.waiting_for_input = false
   tab.exit_code = code
   tab.job = nil
   tab.codex_socket = nil
@@ -368,6 +370,25 @@ function M.event(payload)
     return { ignored = true, reason = 'stale_launch' }
   end
 
+  local event = payload.hook_event_name
+  if event == 'ApprovalRequested' then
+    notifications.event(workspace, tab, event)
+    return view(tab)
+  end
+  if event == 'DialogState' then
+    if type(payload.dialog_id) ~= 'string' or type(payload.pending) ~= 'boolean' then
+      return { ignored = true, reason = 'invalid_dialog' }
+    end
+    tab.dialogs = tab.dialogs or {}
+    tab.dialogs[payload.dialog_id] = payload.pending or nil
+    local waiting = next(tab.dialogs) ~= nil
+    if waiting ~= (tab.waiting_for_input == true) then
+      tab.waiting_for_input = waiting
+      notify(workspace)
+    end
+    return view(tab)
+  end
+
   if type(payload.session_title) == 'string' and payload.session_title ~= '' then
     tab.title = payload.session_title
   end
@@ -379,7 +400,6 @@ function M.event(payload)
     end
   end
 
-  local event = payload.hook_event_name
   if payload.durable ~= nil then
     tab.durable = payload.durable
   end

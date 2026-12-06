@@ -115,8 +115,83 @@ function M.setup()
   end, namespace)
 end
 
+local function watch_codex_dialogs(tab, buf)
+  local sessions = require('agent_tabs.sessions')
+  local launch_id = tab.launch_id
+  local plan_pending = false
+  local plan_seen = false
+  local check_scheduled = false
+  local plan_title = 'Implement this plan?'
+
+  local function event(name, fields)
+    sessions.event(vim.tbl_extend('force', {
+      tab_id = tab.id,
+      launch_id = launch_id,
+      hook_event_name = name,
+    }, fields or {}))
+  end
+
+  local function set_dialog(id, pending)
+    event('DialogState', { dialog_id = id, pending = pending })
+  end
+
+  local function check_plan()
+    if not plan_pending or check_scheduled then
+      return
+    end
+    check_scheduled = true
+    vim.defer_fn(function()
+      check_scheduled = false
+      if not vim.api.nvim_buf_is_valid(buf) or tab.launch_id ~= launch_id then
+        return
+      end
+      local first = math.max(0, vim.api.nvim_buf_line_count(buf) - vim.o.lines)
+      for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, first, -1, false)) do
+        if vim.trim(line) == plan_title then
+          plan_seen = true
+          return
+        end
+      end
+      if plan_seen then
+        plan_pending = false
+        plan_seen = false
+        set_dialog('plan', false)
+      end
+    end, 50)
+  end
+
+  vim.api.nvim_buf_attach(buf, false, { on_lines = check_plan })
+  vim.api.nvim_create_autocmd('TermRequest', {
+    buffer = buf,
+    callback = function(args)
+      local sequence = args.data.sequence
+      if sequence == '\027]9;Plan mode prompt: ' .. plan_title then
+        plan_pending = true
+        set_dialog('plan', true)
+        event('ApprovalRequested')
+        check_plan()
+        return
+      end
+
+      local status = sequence:match('^\027%]7501;(.*)$')
+      if not status then
+        return
+      end
+      local fields = {}
+      for key, value in status:gmatch('([^:=]+)=([^:]+)') do
+        fields[key] = value
+      end
+      if fields.app == 'codex' or fields.state == 'clear' then
+        set_dialog('terminal/' .. (fields.id or 'session'), fields.state == 'blocked')
+      end
+    end,
+  })
+end
+
 function M.start(tab)
   tab.codex_socket = nil
+  tab.dialogs = nil
+  tab.waiting_for_input = false
   delete_buffer(tab.buf)
 
   local buf = vim.api.nvim_create_buf(false, true)
@@ -165,6 +240,7 @@ function M.start(tab)
 
   if tab.agent == 'codex' then
     tab.initial_prompt = nil
+    watch_codex_dialogs(tab, buf)
   elseif tab.initial_prompt then
     local prompt = tab.initial_prompt
     tab.initial_prompt = nil

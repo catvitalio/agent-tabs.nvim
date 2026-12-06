@@ -34,6 +34,7 @@ local defaults = {
     enabled = true,
     on_stop = true,
     on_error = true,
+    on_approval = true,
     only_unfocused = true,
   },
   terminal_title = {

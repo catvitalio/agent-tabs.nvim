@@ -3914,6 +3914,14 @@ var stopping = false;
 var events = Promise.resolve();
 var activeId;
 var connections = /* @__PURE__ */ new Set();
+var approvalMethods = /* @__PURE__ */ new Set([
+  "item/commandExecution/requestApproval",
+  "item/fileChange/requestApproval",
+  "item/permissions/requestApproval",
+  "item/tool/requestUserInput",
+  "mcpServer/elicitation/request"
+]);
+var pendingApprovals = /* @__PURE__ */ new Set();
 function event(name, fields = {}) {
   const payload = {
     tab_id: process.env.AGENT_TABS_TAB_ID,
@@ -3926,6 +3934,15 @@ function event(name, fields = {}) {
   });
 }
 function observe(message, pending) {
+  if (message.method === "serverRequest/resolved") {
+    pendingApprovals.delete(message.params?.requestId);
+  } else if (message.id != null && approvalMethods.has(message.method)) {
+    if (!pendingApprovals.has(message.id)) {
+      pendingApprovals.add(message.id);
+      event("ApprovalRequested");
+    }
+    return;
+  }
   const method = message.method ?? pending.get(message.id);
   if (!message.method) pending.delete(message.id);
   const thread = message.result?.thread;
@@ -3949,13 +3966,16 @@ function observe(message, pending) {
     const name = { completed: "Stop", failed: "StopFailure", interrupted: "Interrupt" }[params.turn.status];
     if (name) event(name);
   } else if (["item/started", "item/completed"].includes(method)) {
-    if (params.item.type === "contextCompaction") {
+    const item = params.item;
+    if (item.type === "contextCompaction") {
       event(method === "item/started" ? "PreCompact" : "PostCompact");
-    } else if (params.item.type === "userMessage" && method === "item/completed") {
+    } else if (method === "item/completed" && item.type === "userMessage") {
       event("SessionPersisted", {
         durable: true,
-        session_preview: params.item.content.find(({ type }) => type === "text")?.text
+        session_preview: item.content.find(({ type }) => type === "text")?.text
       });
+    } else if (method === "item/completed" && item.type === "agentMessage" && item.delivery === "async" && item.questions?.length > 0) {
+      event("ApprovalRequested");
     }
   }
 }
@@ -4046,8 +4066,18 @@ try {
     });
   }
   if (!stopping) {
-    const args = sessionId ? ["resume", ...flags, sessionId] : [...flags];
-    args.unshift("--remote", `unix://${frontendSocket}`);
+    const args = [
+      "--remote",
+      `unix://${frontendSocket}`,
+      "-c",
+      'tui.notifications=["plan-mode-prompt"]',
+      "-c",
+      'tui.notification_method="osc9"',
+      "-c",
+      'tui.notification_condition="always"'
+    ];
+    if (sessionId) args.push("resume", ...flags, sessionId);
+    else args.push(...flags);
     if (prompt) args.push("--", prompt);
     tui = spawn(executable, args, { stdio: "inherit" });
     tui.on("error", fail);

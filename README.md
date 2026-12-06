@@ -9,7 +9,7 @@ agent-tabs.nvim runs each agent session in its own terminal buffer and presents 
 - Persistent, project-local agent tabs backed by native agent sessions.
 - Automatic background restore when Neovim starts, without opening the floating window.
 - Built-in `winbar` tabs with mouse selection and drag-and-drop reordering.
-- Activity indicators for running agents, context compaction, and unread completed sessions.
+- Activity indicators for running agents, context compaction, Codex dialogs awaiting input, and unread completed sessions.
 - Optional lualine component.
 - Ghostty notifications and a compact terminal tab title.
 - No UI framework or external daemon required.
@@ -165,6 +165,7 @@ require('agent_tabs').setup({
     enabled = true,
     on_stop = true,
     on_error = true,
+    on_approval = true,
     only_unfocused = true,
   },
   spinner = {
@@ -197,7 +198,7 @@ require('lualine').setup({
 })
 ```
 
-The component is hidden when there is nothing to report. It shows a spinner while any agent is running and a circle when at least one tab has an unread completed session.
+The component is hidden when there is nothing to report. It shows `?` when a Codex tab is waiting for input, a spinner while an agent is running, and a circle when a tab has an unread completed session. The waiting tab also displays `?` in its tab label.
 
 Colors:
 
@@ -215,7 +216,7 @@ vim.api.nvim_set_hl(0, 'AgentTabsSpinner', { fg = '#6a8cbc' })
 
 With the default configuration, agent-tabs.nvim uses terminal escape sequences supported by Ghostty:
 
-- Notifications are sent when an agent finishes or fails while its tab is inactive or the agents window is hidden.
+- Notifications are sent when an agent finishes or fails, or when Codex requests confirmation, input, or approval to implement a plan. With `notifications.only_unfocused = true`, they are sent when the agent tab, its Neovim window, or Neovim itself is out of focus.
 - The terminal tab title is `<folder_name> ●` while any agent is running, `<folder_name> ○` for an unread completion, and `<folder_name>` otherwise.
 - Notifications use OSC 9; titles use the standard terminal title sequence supported by Ghostty.
 

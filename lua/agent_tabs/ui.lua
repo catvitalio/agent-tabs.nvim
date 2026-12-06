@@ -105,7 +105,10 @@ local function tab_item(tab, active)
   local state = active and 'Current' or 'Inactive'
   local icon = ''
   local icon_hl = 'Buffer' .. state .. 'Mod'
-  if tab.status == 'running' or tab.status == 'starting' then
+  if tab.waiting_for_input then
+    icon = '?'
+    icon_hl = 'WarningMsg'
+  elseif tab.status == 'running' or tab.status == 'starting' then
     local frames = config.values.spinner.frames
     icon = frames[((M.frame - 1) % #frames) + 1]
     icon_hl = 'AgentTabsSpinner'
@@ -160,7 +163,7 @@ local function clickable(index, value)
 end
 
 local function tabline(workspace)
-  if #workspace.tabs < 2 then
+  if #workspace.tabs == 1 and not workspace.tabs[1].waiting_for_input then
     return ''
   end
 
@@ -304,7 +307,7 @@ end
 local function sync_timer(workspace)
   local running = false
   for _, tab in ipairs(workspace.tabs) do
-    if tab.status == 'running' or tab.status == 'starting' then
+    if not tab.waiting_for_input and (tab.status == 'running' or tab.status == 'starting') then
       running = true
       break
     end

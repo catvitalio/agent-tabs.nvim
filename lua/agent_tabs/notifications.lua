@@ -1,6 +1,16 @@
 local config = require('agent_tabs.config')
 
 local M = {}
+local focused = true
+
+function M.setup()
+  vim.api.nvim_create_autocmd({ 'FocusGained', 'FocusLost' }, {
+    group = vim.api.nvim_create_augroup('AgentTabsNotifications', { clear = true }),
+    callback = function(args)
+      focused = args.event == 'FocusGained'
+    end,
+  })
+end
 
 local function clean(value)
   local text = tostring(value or ''):gsub('[%c\127]', ' '):gsub('%s+', ' ')
@@ -13,7 +23,7 @@ function M.send(message)
     return false
   end
 
-  local ok, err = pcall(vim.api.nvim_chan_send, vim.v.stderr, '\27]9;' .. text .. '\27\\')
+  local ok, err = pcall(vim.api.nvim_ui_send, '\27]9;' .. text .. '\27\\')
   if not ok then
     return false, err
   end
@@ -31,13 +41,22 @@ function M.event(workspace, tab, event)
     result = 'finished'
   elseif event == 'StopFailure' and opts.on_error then
     result = 'failed'
+  elseif event == 'ApprovalRequested' and opts.on_approval then
+    result = 'needs your input'
   else
     return
   end
 
   local ui = require('agent_tabs.ui')
   local active = workspace.tabs[workspace.active] == tab
-  if opts.only_unfocused and active and ui.is_visible() and ui.root == workspace.root then
+  if
+    opts.only_unfocused
+    and focused
+    and active
+    and ui.is_visible()
+    and ui.root == workspace.root
+    and vim.api.nvim_get_current_win() == ui.win
+  then
     return
   end
 

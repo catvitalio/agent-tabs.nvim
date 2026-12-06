@@ -15,6 +15,15 @@ local function running(workspace)
   return false
 end
 
+local function waiting(workspace)
+  for _, tab in ipairs(workspace.tabs) do
+    if tab.waiting_for_input then
+      return true
+    end
+  end
+  return false
+end
+
 local function redraw()
   if package.loaded.lualine then
     require('lualine').refresh({ place = { 'statusline' } })
@@ -32,7 +41,7 @@ local function stop_timer()
 end
 
 local function sync_timer(workspace)
-  if not running(workspace) then
+  if waiting(workspace) or not running(workspace) then
     stop_timer()
     return
   end
@@ -54,14 +63,18 @@ local function sync_timer(workspace)
 end
 
 function M.color()
-  return running(sessions.workspace()) and 'AgentTabsSpinner' or 'BufferCurrentMod'
+  local workspace = sessions.workspace()
+  if waiting(workspace) then
+    return 'WarningMsg'
+  end
+  return running(workspace) and 'AgentTabsSpinner' or 'BufferCurrentMod'
 end
 
 function M.component()
   local workspace = sessions.workspace()
   sync_timer(workspace)
-  if #workspace.tabs == 0 then
-    return ''
+  if waiting(workspace) then
+    return '?'
   end
   if running(workspace) then
     local frames = config.values.spinner.frames
