@@ -3887,11 +3887,12 @@ var [sessionId, prompt, durable, executable, ...flags] = process.argv.slice(2);
 var directory = await mkdtemp("/tmp/agent-tabs-");
 var backendSocket = join(directory, "backend");
 var frontendSocket = join(directory, "tui");
+var projectRoot = process.env.AGENT_TABS_PROJECT_ROOT || process.cwd();
 var mcpEnv = {
   NVIM: process.env.NVIM,
   NVIM_EXECUTABLE: process.env.NVIM_EXECUTABLE,
   AGENT_TABS_TAB_ID: process.env.AGENT_TABS_TAB_ID,
-  AGENT_TABS_PROJECT_ROOT: process.env.AGENT_TABS_PROJECT_ROOT,
+  AGENT_TABS_PROJECT_ROOT: projectRoot,
   AGENT_TABS_AGENT: "codex",
   AGENT_TABS_CODEX_SOCKET: backendSocket
 };
@@ -3912,7 +3913,6 @@ var tui;
 var stopping = false;
 var events = Promise.resolve();
 var activeId;
-var pending = /* @__PURE__ */ new Map();
 var connections = /* @__PURE__ */ new Set();
 function event(name, fields = {}) {
   const payload = {
@@ -3925,7 +3925,7 @@ function event(name, fields = {}) {
     console.error(`agent-tabs: ${error.message}`);
   });
 }
-function observe(message) {
+function observe(message, pending) {
   const method = message.method ?? pending.get(message.id);
   if (!message.method) pending.delete(message.id);
   const thread = message.result?.thread;
@@ -3982,19 +3982,21 @@ proxy.on("connection", (frontend) => {
   const upstream = connectCodex(backendSocket);
   connections.add(frontend);
   connections.add(upstream);
+  const pending = /* @__PURE__ */ new Map();
   const queued = [];
   upstream.on("open", () => {
     for (const data of queued.splice(0)) upstream.send(data);
   });
   upstream.on("message", (data) => {
-    observe(JSON.parse(data));
+    observe(JSON.parse(data), pending);
     if (frontend.readyState === 1) frontend.send(data.toString());
   });
   frontend.on("message", (data) => {
     const request = JSON.parse(data);
     if (request.method && request.id !== void 0) pending.set(request.id, request.method);
-    if (upstream.readyState === 1) upstream.send(data.toString());
-    else if (upstream.readyState === 0) queued.push(data.toString());
+    const message = request.method === "thread/list" && request.params?.cwd == null ? JSON.stringify({ ...request, params: { ...request.params, cwd: projectRoot } }) : data.toString();
+    if (upstream.readyState === 1) upstream.send(message);
+    else if (upstream.readyState === 0) queued.push(message);
   });
   for (const [connection, peer] of [[frontend, upstream], [upstream, frontend]]) {
     connection.on("error", fail);
@@ -4006,6 +4008,8 @@ proxy.on("connection", (frontend) => {
 });
 try {
   backend = spawn(executable, [
+    "-c",
+    "thread_unload_delay_secs=0",
     "-c",
     `mcp_servers.agent-tabs={${mcpConfig}}`,
     "app-server",

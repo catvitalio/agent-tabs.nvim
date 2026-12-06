@@ -140,6 +140,8 @@ The manifest contains the tab order, active tab, closed-tab stack, agent types, 
 
 Closing an agent tab does not delete the underlying agent session. Reopening the tab resumes it. A session owned by another running Neovim process is not taken over automatically.
 
+In Codex tabs, `/resume` defaults to sessions recorded at the project's root directory. Codex allows one writer per conversation. If you also use the standalone CLI, setting `thread_unload_delay_secs = 0` at the top level of the Codex config releases idle conversations as soon as the last client disconnects. Restart the managed App Server when convenient for the change to take effect there.
+
 Automatic restore is disabled in headless Neovim so scripts and tests do not unexpectedly launch agents. Set `auto_restore = false` to disable it in interactive sessions as well.
 
 ## Configuration
