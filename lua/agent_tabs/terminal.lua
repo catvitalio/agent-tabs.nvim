@@ -288,13 +288,14 @@ function M.fork(tab, callback)
 end
 
 function M.stop(tab)
-  if tab.job then
-    pcall(vim.fn.jobstop, tab.job)
-    vim.fn.jobwait({ tab.job }, 1000)
-    tab.job = nil
-  end
-  delete_buffer(tab.buf)
+  local job = tab.job
+  local buf = tab.buf
+  tab.job = nil
   tab.buf = nil
+  if job then
+    pcall(vim.fn.jobstop, job)
+  end
+  delete_buffer(buf)
 end
 
 return M
