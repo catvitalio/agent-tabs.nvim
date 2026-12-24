@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { forkKimiSession } from './acp.js';
+import { forkAgySession, forkKimiSession } from './acp.js';
 import { forkCodexSession } from './codex-rpc.js';
 import { callNvim } from './nvim.js';
 
@@ -23,6 +23,8 @@ async function forkSession(agent, sourceId, root, codexSocket) {
     sessionId = await forkCodexSession(codexSocket, sourceId, root);
   } else if (agent === 'kimi') {
     sessionId = (await forkKimiSession(sourceId, root)).sessionId;
+  } else if (agent === 'agy') {
+    sessionId = (await forkAgySession(sourceId, root)).sessionId;
   } else {
     throw new Error(`Forking is unavailable for ${agent}`);
   }

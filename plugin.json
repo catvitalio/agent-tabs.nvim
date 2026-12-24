@@ -1,0 +1,6 @@
+{
+  "name": "agent-tabs",
+  "version": "0.1.0",
+  "description": "Persistent Neovim tabs for Antigravity CLI sessions",
+  "repository": "https://github.com/catvitalio/agent-tabs.nvim"
+}

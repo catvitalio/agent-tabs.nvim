@@ -43,6 +43,9 @@ local function command_for(tab)
     end
     vim.list_extend(command, agent.resume_args(tab.session_id))
   end
+  if tab.initial_prompt and agent.prompt_args then
+    vim.list_extend(command, agent.prompt_args(tab.initial_prompt))
+  end
   return command
 end
 
@@ -241,6 +244,8 @@ function M.start(tab)
   if tab.agent == 'codex' then
     tab.initial_prompt = nil
     watch_codex_dialogs(tab, buf)
+  elseif tab.initial_prompt and config.agent(tab.agent).prompt_args then
+    tab.initial_prompt = nil
   elseif tab.initial_prompt then
     local prompt = tab.initial_prompt
     tab.initial_prompt = nil
@@ -262,6 +267,12 @@ end
 function M.fork(tab, callback)
   local command = config.agent(tab.agent).command
   local executable = type(command) == 'table' and command[1] or command
+  local env = {}
+  if tab.agent == 'kimi' then
+    env.AGENT_TABS_KIMI_COMMAND = vim.env.AGENT_TABS_KIMI_COMMAND or executable
+  elseif tab.agent == 'agy' then
+    env.AGENT_TABS_AGY_COMMAND = vim.env.AGENT_TABS_AGY_COMMAND or executable
+  end
   vim.system({
     'node',
     vim.fs.joinpath(plugin_root, 'sidecar/dist/mcp.js'),
@@ -272,7 +283,7 @@ function M.fork(tab, callback)
   }, {
     cwd = tab.cwd,
     text = true,
-    env = { AGENT_TABS_KIMI_COMMAND = vim.env.AGENT_TABS_KIMI_COMMAND or executable },
+    env = env,
   }, vim.schedule_wrap(callback))
 end
 

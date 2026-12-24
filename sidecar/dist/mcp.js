@@ -44513,8 +44513,8 @@ function ndJsonStream2(output2, input2, options) {
 }
 
 // src/acp.js
-async function forkKimiSession(sessionId, cwd2) {
-  const child = spawn(process.env.AGENT_TABS_KIMI_COMMAND || "kimi", ["acp"], {
+async function forkAcpSession(command, args, sessionId, cwd2) {
+  const child = spawn(command, args, {
     cwd: cwd2,
     env: process.env,
     stdio: ["pipe", "pipe", "inherit"]
@@ -44535,7 +44535,7 @@ async function forkKimiSession(sessionId, cwd2) {
         }
       });
       if (!initialized.agentCapabilities.sessionCapabilities?.fork) {
-        throw new Error("This Kimi Code version does not support session/fork");
+        throw new Error(`This ${command} version does not support session/fork`);
       }
       return await context.request(AGENT_METHODS.session_fork, {
         sessionId,
@@ -44547,6 +44547,17 @@ async function forkKimiSession(sessionId, cwd2) {
     clearTimeout(timeout);
     child.kill("SIGTERM");
   }
+}
+async function forkKimiSession(sessionId, cwd2) {
+  return forkAcpSession(process.env.AGENT_TABS_KIMI_COMMAND || "kimi", ["acp"], sessionId, cwd2);
+}
+async function forkAgySession(sessionId, cwd2) {
+  return forkAcpSession(
+    process.env.AGENT_TABS_AGY_COMMAND || "agy",
+    ["acp", "--stdio"],
+    sessionId,
+    cwd2
+  );
 }
 
 // node_modules/ws/wrapper.mjs
@@ -44669,6 +44680,8 @@ async function forkSession(agent2, sourceId, root, codexSocket) {
     sessionId = await forkCodexSession(codexSocket, sourceId, root);
   } else if (agent2 === "kimi") {
     sessionId = (await forkKimiSession(sourceId, root)).sessionId;
+  } else if (agent2 === "agy") {
+    sessionId = (await forkAgySession(sourceId, root)).sessionId;
   } else {
     throw new Error(`Forking is unavailable for ${agent2}`);
   }

@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import * as acp from '@agentclientprotocol/sdk/unstable';
 
-export async function forkKimiSession(sessionId, cwd) {
-  const child = spawn(process.env.AGENT_TABS_KIMI_COMMAND || 'kimi', ['acp'], {
+export async function forkAcpSession(command, args, sessionId, cwd) {
+  const child = spawn(command, args, {
     cwd,
     env: process.env,
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -25,7 +25,7 @@ export async function forkKimiSession(sessionId, cwd) {
         },
       });
       if (!initialized.agentCapabilities.sessionCapabilities?.fork) {
-        throw new Error('This Kimi Code version does not support session/fork');
+        throw new Error(`This ${command} version does not support session/fork`);
       }
       return await context.request(acp.AGENT_METHODS.session_fork, {
         sessionId,
@@ -37,4 +37,17 @@ export async function forkKimiSession(sessionId, cwd) {
     clearTimeout(timeout);
     child.kill('SIGTERM');
   }
+}
+
+export async function forkKimiSession(sessionId, cwd) {
+  return forkAcpSession(process.env.AGENT_TABS_KIMI_COMMAND || 'kimi', ['acp'], sessionId, cwd);
+}
+
+export async function forkAgySession(sessionId, cwd) {
+  return forkAcpSession(
+    process.env.AGENT_TABS_AGY_COMMAND || 'agy',
+    ['acp', '--stdio'],
+    sessionId,
+    cwd,
+  );
 }

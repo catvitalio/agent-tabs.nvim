@@ -2,13 +2,22 @@ local M = {}
 
 local defaults = {
   default_agent = 'kimi',
-  agent_picker = { 'kimi', 'codex' },
+  agent_picker = { 'kimi', 'codex', 'agy' },
   agents = {
     codex = { command = { 'codex' } },
     kimi = {
       command = { 'kimi' },
       resume_args = function(session_id)
         return { '--session', session_id }
+      end,
+    },
+    agy = {
+      command = { 'agy', '--no-server' },
+      resume_args = function(session_id)
+        return { '--conversation', session_id }
+      end,
+      prompt_args = function(prompt)
+        return { '--prompt-interactive', prompt }
       end,
     },
   },

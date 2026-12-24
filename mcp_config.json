@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agent-tabs": {
+      "command": "sh",
+      "args": ["-c", "exec node \"$PLUGIN_ROOT/sidecar/dist/mcp.js\""]
+    }
+  }
+}
