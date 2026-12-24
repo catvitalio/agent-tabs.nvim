@@ -244,6 +244,7 @@ function M.start(tab)
   tab.job = job
   tab.status = 'idle'
   mappings(tab)
+  require('agent_tabs.links').attach(tab, buf)
 
   if tab.agent == 'codex' then
     tab.initial_prompt = nil

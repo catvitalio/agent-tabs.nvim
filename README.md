@@ -1,6 +1,6 @@
 # agent-tabs.nvim
 
-Persistent Kimi Code and Codex sessions in Neovim tabs.
+Persistent Antigravity CLI (`agy`), Kimi Code, and Codex sessions in Neovim tabs.
 
 agent-tabs.nvim runs each agent session in its own terminal buffer and presents the sessions as tabs in a floating window. Sessions, tab order, the active tab, and recently closed tabs are restored per project.
 
@@ -9,7 +9,8 @@ agent-tabs.nvim runs each agent session in its own terminal buffer and presents 
 - Persistent, project-local agent tabs backed by native agent sessions.
 - Automatic background restore when Neovim starts, without opening the floating window.
 - Built-in `winbar` tabs with mouse selection and drag-and-drop reordering.
-- Activity indicators for running agents, context compaction, Codex dialogs awaiting input, and unread completed sessions.
+- Activity indicators for running agents, context compaction, dialogs awaiting input (`ask_question` in `agy`, approvals/prompts in Codex), and unread completed sessions.
+- Clickable links inside agent terminals (OSC 8 hyperlinks, URLs, and local file paths): local files open directly in Neovim buffers at the referenced line; external URLs open via `vim.ui.open`.
 - Optional lualine component.
 - Ghostty notifications and a compact terminal tab title.
 - No UI framework or external daemon required.
@@ -17,6 +18,7 @@ agent-tabs.nvim runs each agent session in its own terminal buffer and presents 
 ## Requirements
 
 - Neovim 0.12 or later, with terminal support.
+- [Antigravity CLI (`agy`)](https://antigravity.google/) with plugin hooks and ACP support for `agy` tabs.
 - [Kimi Code CLI](https://www.kimi.com/code/docs/en/) with MCP and plugin hooks for Kimi tabs.
 - Codex CLI 0.174.0 or a compatible version with App Server and Unix-socket remote TUI support for Codex tabs.
 - Node.js 20 or later.
@@ -28,11 +30,11 @@ Optional integrations:
 - [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim) for the statusline component.
 - [barbar.nvim](https://github.com/romgrk/barbar.nvim) for the default tab highlight palette. It is not a functional dependency; equivalent `Buffer*` highlight groups can be defined by your theme instead.
 
-The repository includes the bundles in `sidecar/dist/`, so a normal installation does not require `npm install` or a build step. Node.js is required at runtime for the MCP server, Kimi hooks, and Codex bridge.
+The repository includes the bundles in `sidecar/dist/`, so a normal installation does not require `npm install` or a build step. Node.js is required at runtime for the MCP server, Antigravity and Kimi hooks, and Codex bridge.
 
 ## Installation
 
-Install the Neovim plugin. If you use Kimi, also install its companion plugin. Codex tabs start a local App Server and register the agent-tabs MCP server for that process.
+Install the Neovim plugin. If you use Antigravity CLI (`agy`) or Kimi, also install the companion plugin in the corresponding CLI. Codex tabs start a local App Server and register the agent-tabs MCP server for that process.
 
 ### 1. Neovim plugin
 
@@ -63,7 +65,31 @@ For a local checkout, use `dir` instead of the repository name:
 
 The `UIEnter` event enables automatic session restoration. Avoid loading the plugin only on `:AgentTabs*` commands if you want sessions to restore at startup.
 
-### 2. Kimi companion plugin
+### 2. Antigravity CLI (`agy`) companion plugin
+
+Run in your shell:
+
+```sh
+agy plugin install https://github.com/catvitalio/agent-tabs.nvim
+```
+
+For a local checkout:
+
+```sh
+agy plugin install /path/to/agent-tabs.nvim
+```
+
+`agy` copies the plugin into `~/.gemini/config/plugins/agent-tabs`. After changing `plugin.json`, `hooks.json`, `mcp_config.json`, `sidecar/src/*`, `sidecar/dist/mcp.js`, or `skills/*`, reinstall the companion plugin. Lua-only Neovim changes do not require reinstallation.
+
+The companion plugin provides:
+
+- Session persistence, resume tracking, generated conversation titles, and activity state through `agy` lifecycle hooks (`SessionStart`, `PreInvocation`, `Stop`).
+- Input-waiting indicator (`?`) and notification when `ask_question` prompts the user.
+- MCP tools that let `agy` create, fork, list, and select agent tabs.
+
+By default, `agy` tabs run `agy --no-server` so each tab's embedded language server inherits the tab's Neovim RPC environment variables.
+
+### 3. Kimi companion plugin
 
 Inside Kimi Code, run:
 
@@ -126,7 +152,14 @@ Mouse support:
 :AgentTabsPrevious
 ```
 
-`:AgentTabsFork` copies the current Codex or Kimi conversation into a new agent tab. From terminal mode, press `Ctrl-\` followed by `Ctrl-n` to enter Neovim Normal mode and run the command. In Kimi, `/agent-tabs:fork-tab` also opens the fork through the companion plugin's MCP tool.
+`:AgentTabsFork` copies the current Antigravity (`agy`), Codex, or Kimi conversation into a new agent tab. From terminal mode, press `Ctrl-\` followed by `Ctrl-n` to enter Neovim Normal mode and run the command. In `agy` and Kimi, the companion plugin's MCP `fork_session` tool also opens the fork in a new tab (in Kimi, `/agent-tabs:fork-tab` invokes it directly).
+
+### Links
+
+Inside an agent terminal, hovering over a link highlights it with `AgentTabsLinkHover`, and clicking (or pressing `gx` in Normal mode) opens it:
+
+- `file://` URLs (including `#L10`, `#L10-L20`, `#L10C5`) and existing local file paths (`path/to/file.lua:42`) hide the agents window and open the file in Neovim at the target line.
+- External URLs (`https://...`, `bear://...`, etc.) and OSC 8 hyperlinks open via `vim.ui.open`.
 
 ## Persistence
 
@@ -152,7 +185,7 @@ The following example shows the main options with their default values:
 require('agent_tabs').setup({
   auto_restore = true,
   default_agent = 'kimi',
-  agent_picker = { 'kimi', 'codex' },
+  agent_picker = { 'kimi', 'codex', 'agy' },
   float = {
     width = 0.9,
     height = 0.85,
