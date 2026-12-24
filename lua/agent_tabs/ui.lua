@@ -37,9 +37,8 @@ local function dimensions()
   local bottom = vim.o.cmdheight
     + (
       (
-          vim.o.laststatus >= 2 or (
-            vim.o.laststatus == 1 and #vim.api.nvim_tabpage_list_wins(0) > 1
-          )
+          vim.o.laststatus >= 2
+          or (vim.o.laststatus == 1 and #vim.api.nvim_tabpage_list_wins(0) > 1)
         )
         and 1
       or 0
@@ -374,7 +373,7 @@ function M.render(workspace)
     return
   end
 
-  sessions.ensure(tab)
+  sessions.ensure_buf(tab)
   if vim.api.nvim_win_get_buf(M.win) ~= tab.buf then
     vim.api.nvim_win_set_buf(M.win, tab.buf)
   end
@@ -390,8 +389,7 @@ function M.show(path)
   M.root = workspace.root
   local buf
   if tab then
-    sessions.ensure(tab)
-    buf = tab.buf
+    buf = sessions.ensure_buf(tab)
   else
     buf = empty_buffer()
   end
@@ -411,7 +409,7 @@ function M.show(path)
   end
 
   M.render(workspace)
-  if tab and vim.api.nvim_get_current_win() == M.win then
+  if tab and tab.job and vim.api.nvim_get_current_win() == M.win then
     vim.schedule(function()
       if visible() and vim.api.nvim_get_current_win() == M.win then
         vim.cmd.startinsert()

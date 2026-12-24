@@ -208,9 +208,8 @@ function M.start(tab)
 
   local command = command_for(tab)
   tab.launch_id = tostring(vim.uv.hrtime())
-  local job
-  vim.api.nvim_buf_call(buf, function()
-    job = vim.fn.jobstart(command, {
+  local ok, job_or_err = pcall(vim.api.nvim_buf_call, buf, function()
+    return vim.fn.jobstart(command, {
       term = true,
       cwd = tab.cwd,
       env = {
@@ -231,11 +230,16 @@ function M.start(tab)
     })
   end)
 
-  if not job or job <= 0 then
-    vim.api.nvim_buf_delete(buf, { force = true })
+  if not ok or not job_or_err or job_or_err <= 0 then
+    delete_buffer(buf)
     tab.buf = nil
+    if not ok then
+      error(job_or_err)
+    end
     error(('Failed to start agent command: %s'):format(table.concat(command, ' ')))
   end
+
+  local job = job_or_err
 
   tab.job = job
   tab.status = 'idle'
@@ -285,6 +289,37 @@ function M.fork(tab, callback)
     text = true,
     env = env,
   }, vim.schedule_wrap(callback))
+end
+
+function M.show_error(tab, err)
+  delete_buffer(tab.buf)
+  local buf = vim.api.nvim_create_buf(false, true)
+  tab.buf = buf
+  tab.job = nil
+  tab.status = 'error'
+  tab.start_error = tostring(err)
+  vim.b[buf].agent_tabs_id = tab.id
+
+  local lines = {
+    '',
+    ('Failed to start %s'):format(tab.agent),
+    '',
+  }
+  for _, line in ipairs(vim.split(tab.start_error, '\n', { plain = true })) do
+    table.insert(lines, line)
+  end
+  vim.list_extend(lines, {
+    '',
+    'Alt+w: close tab',
+    'Alt+t: new agent',
+  })
+
+  vim.api.nvim_buf_set_lines(buf, 0, -1, true, lines)
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].bufhidden = 'hide'
+  vim.bo[buf].filetype = 'agent-tabs-error'
+  mappings(tab)
+  return buf
 end
 
 function M.stop(tab)

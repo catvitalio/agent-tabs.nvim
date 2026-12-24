@@ -172,7 +172,7 @@ function M.mark_read(tab_id)
 end
 
 function M.ensure(tab)
-  if tab.buf and vim.api.nvim_buf_is_valid(tab.buf) and tab.job then
+  if tab.buf and vim.api.nvim_buf_is_valid(tab.buf) and (tab.job or tab.start_error) then
     return
   end
 
@@ -182,6 +182,7 @@ function M.ensure(tab)
     error(('Session %s is attached to another Neovim process'):format(tab.session_id or tab.id))
   end
 
+  tab.start_error = nil
   tab.owner_pid = pid
   tab.owner_socket = vim.v.servername
   save(workspace)
@@ -194,16 +195,25 @@ function M.ensure(tab)
   end
 end
 
+function M.ensure_buf(tab)
+  local ok, err = pcall(M.ensure, tab)
+  if not ok then
+    require('agent_tabs.terminal').show_error(tab, err)
+  end
+  return tab.buf
+end
+
 function M.restore(path)
   local workspace = M.workspace(path)
   local restored = 0
   local errors = {}
   for _, tab in ipairs(workspace.tabs) do
-    if not (tab.buf and vim.api.nvim_buf_is_valid(tab.buf) and tab.job) then
+    if not (tab.buf and vim.api.nvim_buf_is_valid(tab.buf) and (tab.job or tab.start_error)) then
       local ok, err = pcall(M.ensure, tab)
       if ok then
         restored = restored + 1
       else
+        require('agent_tabs.terminal').show_error(tab, err)
         table.insert(errors, ('%s: %s'):format(tab.title, err))
       end
     end
@@ -249,7 +259,7 @@ function M.select(index, path)
   workspace.active = index
   tab.unread_done = false
   save(workspace)
-  M.ensure(tab)
+  M.ensure_buf(tab)
   notify(workspace)
   return view(tab)
 end
@@ -336,7 +346,7 @@ function M.reopen(path)
   table.insert(workspace.tabs, index, tab)
   workspace.active = index
   save(workspace)
-  M.ensure(tab)
+  M.ensure_buf(tab)
   notify(workspace)
   return view(tab)
 end
