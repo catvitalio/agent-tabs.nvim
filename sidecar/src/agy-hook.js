@@ -15,7 +15,7 @@ async function fetchConversationTitle(conversationId) {
   const address = process.env.ANTIGRAVITY_LS_ADDRESS;
   const token = process.env.ANTIGRAVITY_CSRF_TOKEN;
   if (!address || !token || !conversationId) {
-    return undefined;
+    return { title: undefined, hasTitle: false };
   }
 
   try {
@@ -29,18 +29,23 @@ async function fetchConversationTitle(conversationId) {
           'x-antigravity-csrf-token': token,
         },
         body: JSON.stringify({ conversationId }),
-        signal: AbortSignal.timeout(1000),
+        signal: AbortSignal.timeout(2500),
       },
     );
     if (!response.ok) {
-      return undefined;
+      return { title: undefined, hasTitle: false };
     }
     const data = await response.json();
     const conv = data?.conversation ?? data;
-    const title = conv?.annotations?.title || conv?.state?.summary;
-    return typeof title === 'string' && title.trim() !== '' ? title.trim() : undefined;
+    const annotated =
+      typeof conv?.annotations?.title === 'string' ? conv.annotations.title.trim() : '';
+    const summary = typeof conv?.state?.summary === 'string' ? conv.state.summary.trim() : '';
+    return {
+      title: annotated || summary || undefined,
+      hasTitle: annotated !== '',
+    };
   } catch {
-    return undefined;
+    return { title: undefined, hasTitle: false };
   }
 }
 
@@ -91,16 +96,19 @@ function scheduleTitlePoll(conversationId, initialTitle) {
 }
 
 async function pollTitle(conversationId, initialTitle) {
-  for (const ms of [2000, 3000, 5000]) {
+  for (const ms of [2000, 3000, 5000, 10000]) {
     await delay(ms);
-    const title = await fetchConversationTitle(conversationId);
-    if (title && title !== initialTitle) {
+    const { title, hasTitle } = await fetchConversationTitle(conversationId);
+    if (title && (hasTitle || title !== initialTitle)) {
       await emit({
         hook_event_name: 'TitleChanged',
         session_id: conversationId,
         session_title: title,
       });
-      return;
+      if (hasTitle) {
+        return;
+      }
+      initialTitle = title;
     }
   }
 }
@@ -136,7 +144,7 @@ try {
         : undefined;
 
     if (hookEvent === 'SessionStart') {
-      const title = await fetchConversationTitle(conversationId);
+      const { title } = await fetchConversationTitle(conversationId);
       await emit({
         hook_event_name: 'SessionStart',
         session_id: conversationId,
@@ -144,7 +152,7 @@ try {
         session_preview: preview,
       });
     } else if (hookEvent === 'PreInvocation' && payload.invocationNum === 0) {
-      const title = await fetchConversationTitle(conversationId);
+      const { title } = await fetchConversationTitle(conversationId);
       await emit({
         hook_event_name: 'TurnStarted',
         session_id: conversationId,
@@ -152,14 +160,14 @@ try {
         session_preview: preview,
       });
     } else if (hookEvent === 'Stop') {
-      const title = await fetchConversationTitle(conversationId);
+      const { title, hasTitle } = await fetchConversationTitle(conversationId);
       await emit({
         hook_event_name: mapStopEvent(payload.terminationReason),
         session_id: conversationId,
         session_title: title,
         session_preview: preview,
       });
-      if (!title || (preview && title === preview)) {
+      if (!hasTitle) {
         scheduleTitlePoll(conversationId, title || preview || '');
       }
     } else if (hookEvent === 'PreToolUse') {

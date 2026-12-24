@@ -301,11 +301,12 @@ function M.attach(tab, buf)
       return
     end
     vim.api.nvim_buf_clear_namespace(buf, hover_ns, 0, -1)
-    local ok = pcall(vim.api.nvim_buf_set_extmark, buf, hover_ns, resolved.lnum - 1, resolved.start_col, {
-      end_col = resolved.end_col,
-      hl_group = 'AgentTabsLinkHover',
-      priority = 200,
-    })
+    local ok =
+      pcall(vim.api.nvim_buf_set_extmark, buf, hover_ns, resolved.lnum - 1, resolved.start_col, {
+        end_col = resolved.end_col,
+        hl_group = 'AgentTabsLinkHover',
+        priority = 200,
+      })
     if ok then
       state.hover = {
         lnum = resolved.lnum,
