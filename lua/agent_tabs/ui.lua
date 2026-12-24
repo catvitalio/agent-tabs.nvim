@@ -16,19 +16,48 @@ local function visible()
   return M.win and vim.api.nvim_win_is_valid(M.win)
 end
 
+local function border_size(border)
+  if not border or border == 'none' then
+    return 0, 0
+  end
+  if border == 'shadow' then
+    return 1, 1
+  end
+  return 2, 2
+end
+
 local function dimensions()
+  local border = config.values.float.border
+  local bw, bh = border_size(border)
+  local top = (
+    vim.o.showtabline == 2 or (vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1)
+  )
+      and 1
+    or 0
+  local bottom = vim.o.cmdheight
+    + (
+      (
+          vim.o.laststatus >= 2 or (
+            vim.o.laststatus == 1 and #vim.api.nvim_tabpage_list_wins(0) > 1
+          )
+        )
+        and 1
+      or 0
+    )
   local columns = math.max(20, vim.o.columns)
-  local lines = math.max(10, vim.o.lines - vim.o.cmdheight - 2)
-  local width = math.min(columns, math.max(20, math.floor(columns * config.values.float.width)))
-  local height = math.min(lines, math.max(5, math.floor(lines * config.values.float.height)))
+  local lines = math.max(10, vim.o.lines - top - bottom)
+  local outer_width =
+    math.min(columns, math.max(20 + bw, math.floor(columns * config.values.float.width)))
+  local outer_height =
+    math.min(lines, math.max(5 + bh, math.floor(lines * config.values.float.height)))
   return {
     relative = 'editor',
-    row = math.floor((lines - height) / 2),
-    col = math.floor((columns - width) / 2),
-    width = width,
-    height = height,
+    row = top + math.floor((lines - outer_height) / 2),
+    col = math.floor((columns - outer_width) / 2),
+    width = math.max(1, outer_width - bw),
+    height = math.max(1, outer_height - bh),
     style = 'minimal',
-    border = config.values.float.border,
+    border = border,
     title = ' Agents ',
     title_pos = 'center',
   }
