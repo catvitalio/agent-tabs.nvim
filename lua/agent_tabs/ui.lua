@@ -29,29 +29,15 @@ end
 local function dimensions()
   local border = config.values.float.border
   local bw, bh = border_size(border)
-  local top = (
-    vim.o.showtabline == 2 or (vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1)
-  )
-      and 1
-    or 0
-  local bottom = vim.o.cmdheight
-    + (
-      (
-          vim.o.laststatus >= 2
-          or (vim.o.laststatus == 1 and #vim.api.nvim_tabpage_list_wins(0) > 1)
-        )
-        and 1
-      or 0
-    )
   local columns = math.max(20, vim.o.columns)
-  local lines = math.max(10, vim.o.lines - top - bottom)
+  local lines = math.max(10, vim.o.lines)
   local outer_width =
     math.min(columns, math.max(20 + bw, math.floor(columns * config.values.float.width)))
   local outer_height =
     math.min(lines, math.max(5 + bh, math.floor(lines * config.values.float.height)))
   return {
     relative = 'editor',
-    row = top + math.floor((lines - outer_height) / 2),
+    row = math.floor((lines - outer_height) / 2),
     col = math.floor((columns - outer_width) / 2),
     width = math.max(1, outer_width - bw),
     height = math.max(1, outer_height - bh),
