@@ -399,6 +399,13 @@ function M.event(payload)
     return view(tab)
   end
 
+  if type(payload.session_id) == 'string' and payload.session_id ~= '' then
+    if tab.session_id and tab.session_id ~= payload.session_id then
+      tab.title = tab.agent
+    end
+    tab.session_id = payload.session_id
+  end
+
   if type(payload.session_title) == 'string' and payload.session_title ~= '' then
     tab.title = payload.session_title
   end

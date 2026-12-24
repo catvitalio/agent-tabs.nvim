@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { callNvim } from './nvim.js';
 
 async function readStdin() {
@@ -33,7 +36,8 @@ async function fetchConversationTitle(conversationId) {
       return undefined;
     }
     const data = await response.json();
-    const title = data?.annotations?.title || data?.state?.summary;
+    const conv = data?.conversation ?? data;
+    const title = conv?.annotations?.title || conv?.state?.summary;
     return typeof title === 'string' && title.trim() !== '' ? title.trim() : undefined;
   } catch {
     return undefined;
@@ -66,6 +70,49 @@ async function emit(event) {
   });
 }
 
+function scheduleTitlePoll(conversationId, initialTitle) {
+  if (!conversationId || !process.env.ANTIGRAVITY_LS_ADDRESS || !process.env.ANTIGRAVITY_CSRF_TOKEN) {
+    return;
+  }
+  try {
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(import.meta.url), '--poll-title', conversationId, initialTitle || ''],
+      {
+        env: process.env,
+        detached: true,
+        stdio: 'ignore',
+      },
+    );
+    child.unref();
+  } catch {
+    // Best-effort background title refresh.
+  }
+}
+
+async function pollTitle(conversationId, initialTitle) {
+  for (const ms of [2000, 3000, 5000]) {
+    await delay(ms);
+    const title = await fetchConversationTitle(conversationId);
+    if (title && title !== initialTitle) {
+      await emit({
+        hook_event_name: 'TitleChanged',
+        session_id: conversationId,
+        session_title: title,
+      });
+      return;
+    }
+  }
+}
+
+if (process.argv[2] === '--poll-title') {
+  const [, , , conversationId, initialTitle] = process.argv;
+  if (process.env.AGENT_TABS_TAB_ID && conversationId) {
+    await pollTitle(conversationId, initialTitle).catch(() => {});
+  }
+  process.exit(0);
+}
+
 let output = {};
 try {
   const raw = await readStdin();
@@ -85,7 +132,7 @@ try {
     const conversationId = payload.conversationId;
     const preview =
       typeof payload.lastUserInput === 'string' && payload.lastUserInput.trim() !== ''
-        ? payload.lastUserInput
+        ? payload.lastUserInput.trim()
         : undefined;
 
     if (hookEvent === 'SessionStart') {
@@ -97,9 +144,11 @@ try {
         session_preview: preview,
       });
     } else if (hookEvent === 'PreInvocation' && payload.invocationNum === 0) {
+      const title = await fetchConversationTitle(conversationId);
       await emit({
         hook_event_name: 'TurnStarted',
         session_id: conversationId,
+        session_title: title,
         session_preview: preview,
       });
     } else if (hookEvent === 'Stop') {
@@ -110,6 +159,9 @@ try {
         session_title: title,
         session_preview: preview,
       });
+      if (!title || (preview && title === preview)) {
+        scheduleTitlePoll(conversationId, title || preview || '');
+      }
     } else if (hookEvent === 'PreToolUse') {
       const dialogId = `tool/${payload.toolCall?.id || 'ask_question'}`;
       await emit({ hook_event_name: 'DialogState', dialog_id: dialogId, pending: true });
